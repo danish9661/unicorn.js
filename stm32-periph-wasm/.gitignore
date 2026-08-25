@@ -1,0 +1,6 @@
+target/
+pkg/stm32_periph_wasm_bg.wasm
+pkg/stm32_periph_wasm.js
+pkg/package.json
+pkg/.gitignore
+stm32-periph-wasm/package/dist/
