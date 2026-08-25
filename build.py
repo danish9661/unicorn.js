@@ -77,11 +77,11 @@ NATIVE_EXPORTS = [
     '_get_native_mmio_read', '_get_native_mmio_write', '_get_native_code_hook',
 ]
 
-# Path to the prebuilt C-API staticlib (built with:
-#   cargo build --target wasm32-unknown-emscripten
-# in the stm32_model_capi crate).
-MODEL_LIB = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                         '../stm32_model_capi/target/wasm32-unknown-emscripten/debug/libstm32_model_capi.a')
+# Path to the C-API staticlib, built automatically (see buildModelCapi) from the
+# vendored stm32_model_capi crate unless MODEL_LIB_OVERRIDE is provided.
+_ROOT = os.path.dirname(os.path.abspath(__file__))
+MODEL_LIB = os.path.join(_ROOT, 'stm32_model_capi', 'target',
+                         'wasm32-unknown-emscripten', 'debug', 'libstm32_model_capi.a')
 if os.environ.get('MODEL_LIB_OVERRIDE'):
     MODEL_LIB = os.environ['MODEL_LIB_OVERRIDE']
 
@@ -244,6 +244,21 @@ def compileUnicorn(archs=[]):
     subprocess.run(cmd, check=True)
 
 
+def buildModelCapi():
+    """Build the Rust C-API staticlib (libstm32_model_capi.a) for
+    wasm32-unknown-emscripten if it isn't supplied via MODEL_LIB_OVERRIDE.
+    Requires the rust wasm32-unknown-emscripten target and a working emsdk in PATH.
+    The vendored model crate lives at ./stm32-periph-wasm (feature-gated so it
+    builds without wasm-bindgen)."""
+    if os.environ.get('MODEL_LIB_OVERRIDE'):
+        return
+    if os.path.exists(MODEL_LIB):
+        return
+    capi_dir = os.path.join(_ROOT, 'stm32_model_capi')
+    subprocess.run(['cargo', 'build', '--target', 'wasm32-unknown-emscripten'],
+                   cwd=capi_dir, check=True)
+
+
 def buildModelSideModule():
     """Build the Rust peripheral model + native hooks as an Emscripten
     SIDE_MODULE wasm (loaded into the MAIN_MODULE Unicorn build at runtime).
@@ -292,4 +307,5 @@ if __name__ == "__main__":
         archs = sorted(a for a in args if not a.startswith('--'))
         compileUnicorn(archs)
         if DYLINK:
+            buildModelCapi()
             buildModelSideModule()
