@@ -372,6 +372,24 @@ Object.assign(Module, {
                 begin = 1;
                 end = 0;
             }
+            // Native in-wasm hook: user_callback is a raw function pointer (number)
+            // handed back by get_native_*(). Route it straight to uc_hook_add.
+            if (typeof user_callback === 'number') {
+                var nhook_ptr = Module._malloc(4);
+                var nvalist_ptr = Module._malloc(8);
+                Module.setValue(nvalist_ptr, extra || 0, 'i32');
+                var nret = Module.ccall('uc_hook_add', 'number',
+                    ['pointer', 'pointer', 'number', 'pointer', 'pointer', 'number', 'number', 'pointer'],
+                    [handle, nhook_ptr, type, user_callback, 0, BigInt(begin || 0), BigInt(end || 0), nvalist_ptr]);
+                Module._free(nvalist_ptr);
+                if (nret != Module.ERR_OK) {
+                    Module._free(nhook_ptr);
+                    throw 'Unicorn.js: Function uc_hook_add failed with code ' + nret + ':\n' + Module.strerror(nret);
+                }
+                var nhook = { handle: Module.getValue(nhook_ptr, '*'), callback: user_callback, native: true };
+                Module._free(nhook_ptr);
+                return nhook;
+            }
             // Wrap callback
             var extra_types = ['number'];
             var extra_values = [extra];
@@ -473,7 +491,10 @@ Object.assign(Module, {
                 var error = 'Unicorn.js: Function uc_mem_unmap failed with code ' + ret + ':\n' + Module.strerror(ret);
                 throw error;
             }
-            Module.removeFunction(hook.callback);
+            // Native hooks own their function pointer in the module table; do not removeFunction.
+            if (!(hook && hook.native)) {
+                Module.removeFunction(hook.callback);
+            }
         }
 
         this.emu_start = function (begin, until, timeout, count) {
